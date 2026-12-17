@@ -51,3 +51,19 @@ Root cause is deliberate stubbing, not a bug: there is no Steam/GOG cloud sync c
   refresh token, or GOG Galaxy cloud endpoints) syncing the save folders before/after
   a run, with conflict handling -- too large/risky to bolt on here; not attempted.
 - No upstream GitHub issue mentions cloud saves (searched 2026-12-17).
+
+### CP2077 cross-progression (CDPR account) specifically
+
+Cross-progression sign-in/sync in the macOS build goes through CD Projekt's
+libGameServicesGOG + libGalaxy. Machlator replaces libGameServicesGOG with an offline
+shim (`runtime/profiles/cp2077/gog_services.cpp`, installed by cp2077_profile.cpp):
+SignIn() immediately calls back "offline", RequestPlatformToken returns no token,
+CloudSaveReady() is false and Save/Fetch/DeleteCloudSavedGameData are no-ops.
+So the game never gets a CDPR/GOG session and cross-progression cannot start --
+regardless of networking/TLS/DNS, which are not the blocker (curl/NSURLSession shims
+exist; keychain SecItemAdd is refused in darwin_compat_shims.cpp, which would also
+break token persistence if a login ever completed).
+Bannerlator runs the Windows build with the real Galaxy/CDPR login flow, hence it works.
+Partial fix in this branch: gog OpenWebBrowser now hands the login URL to the phone's
+browser (was: return -1) and logs it. Completing login still needs a real Galaxy
+session/token exchange and cloud save API implementation -- not small/safe, not attempted.

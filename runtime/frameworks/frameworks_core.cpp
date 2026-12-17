@@ -6888,6 +6888,7 @@ double reference_date_now() {
 void set_main_run_loop_extra_tick(void (*fn)()) { g_main_loop_extra_tick = fn; }
 void set_nslog_observer(void (*fn)(const std::string&)) { g_nslog_observer.store(fn, std::memory_order_release); }
 void set_open_url_sink(OpenUrlSink sink) { g_open_url_sink.store(sink, std::memory_order_release); }
+bool open_url_in_browser(const char* url) { return url && open_url_on_host(url, "openURL:"); }
 void wake_main_run_loop_now() { wake_main_run_loop(); }
 bool hold_frame_timer(int64_t period_ns) {
     if (!g_has_frame_timer.load(std::memory_order_relaxed)) return false;

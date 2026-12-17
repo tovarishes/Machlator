@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "../../core/logger.hpp"
+#include "../../frameworks/frameworks_core.hpp"
 #include "../../darwin/darwin_abi.hpp"
 
 namespace machlator::profiles::cp2077 {
@@ -98,7 +99,15 @@ void gog_RequestPlatformToken(void (*cb)(const char*, uint32_t, const char*, voi
     if (cb) cb(nullptr, 0, "53652320436400298", ud);
 }
 
-int gog_OpenWebBrowser(const char* /*url*/) { return -1; }
+int gog_OpenWebBrowser(const char* url) {
+    // Cross-progression sign-in opens the CDPR/GOG login page: hand it to the phone's browser instead of
+    // refusing outright. This alone does not complete login (no Galaxy session/token comes back -- see
+    // PERF-CP2077-10W.md), but the player can at least reach the page and the log shows the URL asked for.
+    const bool ok = url && frameworks::open_url_in_browser(url);
+    MLR_LOGI(kGogTag, "GameServicesGOG(offline): OpenWebBrowser('%s') -> %s", url ? url : "(null)",
+             ok ? "handed to the phone's browser" : "not opened");
+    return ok ? 0 : -1;
+}
 void gog_SetOverlayHandler(void (*/*cb*/)(int)) {}
 const char* gog_GetLanguageCodeName() { return ""; }
 bool gog_VerifyDataIntegrity() { return false; }

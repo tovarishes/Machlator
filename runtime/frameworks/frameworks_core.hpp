@@ -144,6 +144,8 @@ void set_haptics_sink(HapticsSink sink);
 // Set before the game starts; nullptr (the default) = links are not opened and the game is told NO.
 using OpenUrlSink = bool (*)(const char* url);
 void set_open_url_sink(OpenUrlSink sink);
+// Hand an http/https URL to the phone's browser (same sink as -[NSWorkspace openURL:]); false = not opened.
+bool open_url_in_browser(const char* url);
 // A window of AppKit controls the game shows before its picture (a launcher's options, an updater's sign-in): the
 // Android side draws it as a form over the game's surface and sends back what the player does there. `json` is
 // {"title","w","h","items":[{"id","k",...}]} with positions from the top left in the window's points, "" when no such
