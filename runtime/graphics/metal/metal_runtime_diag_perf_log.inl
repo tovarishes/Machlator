@@ -983,6 +983,113 @@ void note_frame_gap(int64_t now, int64_t prev_present, uint64_t frame) {
              static_cast<unsigned long long>(d.built), static_cast<unsigned long long>(d.skipped));
 }
 
+
+// --- ONYX-equivalent telemetry (opt-in: launcher "performance diagnostics") ---------------------------------------
+// Mirrors what ONYX records per second (battery current/voltage/power/level/temp, per-core CPU load + frequency,
+// GPU frequency + load, CPU/GPU/SoC temperatures, RAM use) from the sysfs/proc sources an unrooted app can read.
+// Anything SELinux or the vendor hides is reported as "n/a" rather than guessed; ONYX in ROOT mode reads more.
+// Called from log_frame_pacing (~every 10 s) so telemetry sits next to FPS/frame time in the same log window.
+namespace onyx_telemetry {
+inline bool read_ll(const char* path, long long* out) {
+    FILE* f = std::fopen(path, "r");
+    if (!f) return false;
+    const bool ok = std::fscanf(f, "%lld", out) == 1;
+    std::fclose(f);
+    return ok;
+}
+inline bool read_str(const char* path, char* out, size_t cap) {
+    FILE* f = std::fopen(path, "r");
+    if (!f) return false;
+    const bool ok = std::fgets(out, static_cast<int>(cap), f) != nullptr;
+    std::fclose(f);
+    if (ok) out[std::strcspn(out, "\r\n")] = '\0';
+    return ok;
+}
+inline void log(double fps, double frame_ms) {
+    char path[160], buf[128];
+    // Battery: current_now is uA (sign varies by vendor), voltage_now uV, temp in 0.1 C.
+    long long cur_ua = 0, volt_uv = 0, cap_pct = -1, batt_t10 = 0;
+    const bool have_cur = read_ll("/sys/class/power_supply/battery/current_now", &cur_ua);
+    const bool have_volt = read_ll("/sys/class/power_supply/battery/voltage_now", &volt_uv);
+    read_ll("/sys/class/power_supply/battery/capacity", &cap_pct);
+    const bool have_batt_t = read_ll("/sys/class/power_supply/battery/temp", &batt_t10);
+    char batt[160];
+    if (have_cur && have_volt) {
+        std::snprintf(batt, sizeof(batt), "%.0f mA %.3f V %.2f W %lld%% batt %.1f C",
+                      static_cast<double>(cur_ua) / 1000.0, static_cast<double>(volt_uv) / 1e6,
+                      static_cast<double>(cur_ua) * static_cast<double>(volt_uv) / 1e12, cap_pct,
+                      have_batt_t ? static_cast<double>(batt_t10) / 10.0 : 0.0);
+    } else {
+        std::snprintf(batt, sizeof(batt), "n/a (power_supply not readable unrooted) %lld%%", cap_pct);
+    }
+    // Per-core load from /proc/stat deltas since the last window, frequency from cpufreq sysfs.
+    static long long s_prev[16][2] = {};  // busy, total jiffies
+    char cpu[512] = "";
+    size_t off = 0;
+    if (FILE* f = std::fopen("/proc/stat", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+            int idx = -1;
+            long long u = 0, n = 0, sy = 0, idle = 0, iow = 0, irq = 0, sirq = 0, steal = 0;
+            if (std::sscanf(line, "cpu%d %lld %lld %lld %lld %lld %lld %lld %lld", &idx, &u, &n, &sy, &idle, &iow,
+                            &irq, &sirq, &steal) < 5 || idx < 0 || idx >= 16) continue;
+            const long long busy = u + n + sy + irq + sirq + steal;
+            const long long total = busy + idle + iow;
+            const long long db = busy - s_prev[idx][0], dt = total - s_prev[idx][1];
+            s_prev[idx][0] = busy;
+            s_prev[idx][1] = total;
+            std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", idx);
+            long long khz = 0;
+            const bool have_f = read_ll(path, &khz);
+            const int w = std::snprintf(cpu + off, sizeof(cpu) - off, "%sc%d %.0f%%@%s", off ? " " : "", idx,
+                                        dt > 0 ? 100.0 * static_cast<double>(db) / static_cast<double>(dt) : 0.0,
+                                        have_f ? (std::snprintf(buf, sizeof(buf), "%.0fMHz", static_cast<double>(khz) / 1000.0), buf) : "n/a");
+            if (w < 0 || static_cast<size_t>(w) >= sizeof(cpu) - off) break;
+            off += static_cast<size_t>(w);
+        }
+        std::fclose(f);
+    }
+    if (!cpu[0]) std::snprintf(cpu, sizeof(cpu), "n/a");
+    // GPU: Adreno kgsl nodes first, then common devfreq locations.
+    long long gpu_hz = 0, gpu_busy = -1;
+    bool have_gpu = read_ll("/sys/class/kgsl/kgsl-3d0/gpuclk", &gpu_hz);
+    if (!have_gpu) have_gpu = read_ll("/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq", &gpu_hz);
+    read_ll("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", &gpu_busy);
+    char gpu[96];
+    if (have_gpu) std::snprintf(gpu, sizeof(gpu), "%.0f MHz load %lld%%", static_cast<double>(gpu_hz) / 1e6, gpu_busy);
+    else std::snprintf(gpu, sizeof(gpu), "n/a (kgsl not readable unrooted)");
+    // Thermal zones: hottest zone whose type mentions cpu/gpu/soc, plus battery handled above.
+    double cpu_t = -1, gpu_t = -1, soc_t = -1;
+    for (int z = 0; z < 64; ++z) {
+        std::snprintf(path, sizeof(path), "/sys/class/thermal/thermal_zone%d/type", z);
+        char type[64];
+        if (!read_str(path, type, sizeof(type))) continue;
+        std::snprintf(path, sizeof(path), "/sys/class/thermal/thermal_zone%d/temp", z);
+        long long t = 0;
+        if (!read_ll(path, &t)) continue;
+        const double c = t > 1000 ? static_cast<double>(t) / 1000.0 : static_cast<double>(t);
+        if (c < 0 || c > 150) continue;
+        if (std::strstr(type, "cpu") || std::strstr(type, "CPU")) cpu_t = std::max(cpu_t, c);
+        else if (std::strstr(type, "gpu") || std::strstr(type, "GPU")) gpu_t = std::max(gpu_t, c);
+        else if (std::strstr(type, "soc") || std::strstr(type, "SoC")) soc_t = std::max(soc_t, c);
+    }
+    // RAM use from /proc/meminfo.
+    double ram_pct = -1;
+    if (FILE* f = std::fopen("/proc/meminfo", "r")) {
+        long long total = 0, avail = 0;
+        char line[128];
+        while (std::fgets(line, sizeof(line), f)) {
+            std::sscanf(line, "MemTotal: %lld", &total);
+            std::sscanf(line, "MemAvailable: %lld", &avail);
+        }
+        std::fclose(f);
+        if (total > 0) ram_pct = 100.0 * static_cast<double>(total - avail) / static_cast<double>(total);
+    }
+    MLR_LOGI(kTag, "Telemetry (ONYX-equivalent): %.2f fps %.1f ms/frame | battery %s | GPU %s | temps cpu %.1f gpu %.1f soc %.1f C (-1 = n/a) | RAM %.0f%% | CPU %s",
+             fps, frame_ms, batt, gpu, cpu_t, gpu_t, soc_t, ram_pct, cpu);
+}
+}  // namespace onyx_telemetry
+
 // Every ~10 s of presenting: where the frame time goes (called after a present, outside g_vk_cmd_mtx, serialised by
 // present_after_commit).
 void log_frame_pacing(uint64_t frames_now, uint64_t draws_now) {
@@ -1033,6 +1140,7 @@ void log_frame_pacing(uint64_t frames_now, uint64_t draws_now) {
              static_cast<unsigned long long>(cur.ph - prev.ph), static_cast<unsigned long long>(cur.l - prev.l),
              static_cast<unsigned long long>(cur.sig - prev.sig));
     log_device_thermal_state();
+    if (g_perf_diag) onyx_telemetry::log(static_cast<double>(cur.frames - prev.frames) / secs, secs * 1000.0 / static_cast<double>(df));
     log_cpu_threads_window(secs, df);
     stage0::log_window(secs, df);
     heapmem::log_stats(secs);
