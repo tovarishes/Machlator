@@ -44,6 +44,20 @@ inline Masks pick_masks(const std::vector<CoreClass>& classes, CoreMask allowed,
     }
     if (have.size() < 2) return out;  // all cores alike
     // Two cores at least: the main thread and the render thread work at the same time.
+    // A fastest class of two or more (8 Elite / Gen 5: 2 prime + 6 performance) is the frame mask on its own, even
+    // when 3-4 frame threads are busy (main, render, present, commit): expanding into the whole performance class
+    // would need nearly every core, so the old rule gave up and left the frame threads free to land on slow-clocked
+    // cores (CP2077 at a ~10 W cap: prime cores at 3.17 GHz, the rest at 1.12 GHz, frame hitches). The intermittent
+    // present/commit threads timeshare the prime cores; job workers keep the performance cores.
+    if (core_count(have.back()) >= 2) {
+        CoreMask rest = allowed & ~have.back();
+        if (core_count(rest) >= 2) {
+            out.frame = have.back();
+            out.background = rest;
+            if (core_count(rest & ~have.front()) >= 2) out.helper = rest;
+            return out;
+        }
+    }
     const int need = std::max(2, frame_threads);
     CoreMask fast = 0;
     for (size_t i = have.size(); i > 0 && core_count(fast) < need;) fast |= have[--i];

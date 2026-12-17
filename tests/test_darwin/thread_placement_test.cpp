@@ -46,8 +46,9 @@ static void masks() {
     CHECK(m.frame == cores({6, 7}));
     CHECK(m.background == cores({0, 1, 2, 3, 4, 5}));
     CHECK(m.helper == 0);
-    m = pick_masks(k8Elite, all, 3);  // they would need every core: free, background work still leaves the prime ones
-    CHECK(m.frame == 0);
+    m = pick_masks(k8Elite, all, 3);  // 3-4 busy frame threads still get the two prime cores (CP2077 ~10 W runs)
+    CHECK(m.frame == cores({6, 7}));
+    CHECK(pick_masks(k8Elite, all, 4).frame == cores({6, 7}));
     CHECK(m.background == cores({0, 1, 2, 3, 4, 5}));
 
     m = pick_masks(k8Gen2, all, 2);

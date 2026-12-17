@@ -1400,6 +1400,11 @@ bool VkContext::create_swapchain(ANativeWindow* /*window*/, uint32_t width, uint
         auto has = [&](VkPresentModeKHR m) { return std::find(pms.begin(), pms.end(), m) != pms.end(); };
         if (has(VK_PRESENT_MODE_MAILBOX_KHR)) {
             present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+        } else if (has(VK_PRESENT_MODE_FIFO_RELAXED_KHR)) {
+            // No MAILBOX: FIFO_RELAXED still vsyncs on-time frames, but a late frame (the >100 ms hitches seen at a
+            // ~10 W cap) is shown at once instead of waiting a whole extra refresh as FIFO would, and it tears less
+            // than IMMEDIATE.
+            present_mode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
         } else if (has(VK_PRESENT_MODE_IMMEDIATE_KHR)) {
             present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
         }
@@ -1407,9 +1412,10 @@ bool VkContext::create_swapchain(ANativeWindow* /*window*/, uint32_t width, uint
         for (VkPresentModeKHR m : pms) list += (list.empty() ? "" : " ") + std::to_string(static_cast<int>(m));
         MLR_LOGI(kTag, "Swapchain present mode: refresh-rate cap unlocked -> %s (surface offers modes: %s; 0 IMMEDIATE, "
                  "1 MAILBOX, 2 FIFO, 3 FIFO_RELAXED)",
-                 present_mode == VK_PRESENT_MODE_MAILBOX_KHR     ? "MAILBOX"
-                 : present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE"
-                                                                 : "FIFO (no other mode offered)",
+                 present_mode == VK_PRESENT_MODE_MAILBOX_KHR        ? "MAILBOX"
+                 : present_mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR ? "FIFO_RELAXED"
+                 : present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR    ? "IMMEDIATE"
+                                                                    : "FIFO (no other mode offered)",
                  list.c_str());
     }
     swci.presentMode = present_mode;

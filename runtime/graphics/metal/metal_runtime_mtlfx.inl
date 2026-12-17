@@ -1868,6 +1868,23 @@ void encode(MlrMTLFXScaler* s, MlrMTLCommandBuffer* cb) {
             else if (s->fsr3) s->fsr3->history = false;
             // FSR 4 whose network could not run counts as FSR 3.1 (the panel then says FSR 4 is not possible).
             note_temporal(which == kImplFsr4 && !nn_ran ? kImplFsr3 : which, icw, ich, out_w, out_h);
+            // Log the internal (render) resolution of a successful temporal encode whenever it or the
+            // implementation changes. Before this, only the basic-passes path logged sizes, so a log could not
+            // show whether FSR 3.1 or SGSR 2 was reconstructing from e.g. 640x360 or 960x540 -- the difference
+            // behind CP2077 runs at ~10 W where SGSR 2 looked better but ran slower than FSR 3.
+            {
+                static std::atomic<uint64_t> s_logged{0};
+                const uint64_t key = (static_cast<uint64_t>(which) << 56) |
+                                     (static_cast<uint64_t>(icw & 0x3fff) << 42) |
+                                     (static_cast<uint64_t>(ich & 0x3fff) << 28) |
+                                     (static_cast<uint64_t>(out_w & 0x3fff) << 14) |
+                                     static_cast<uint64_t>(out_h & 0x3fff);
+                if (s_logged.exchange(key, std::memory_order_relaxed) != key) {
+                    MLR_LOGI(kTag, "MTLFX temporal: %s, internal %ux%u -> output %ux%u (%.2fx)",
+                             kImplNames[which], icw, ich, out_w, out_h,
+                             icw ? static_cast<double>(out_w) / static_cast<double>(icw) : 0.0);
+                }
+            }
             return nullptr;
         };
         const char* why = run(impl);
