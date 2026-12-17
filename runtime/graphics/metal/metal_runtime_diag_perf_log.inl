@@ -1140,7 +1140,7 @@ void log_frame_pacing(uint64_t frames_now, uint64_t draws_now) {
              static_cast<unsigned long long>(cur.ph - prev.ph), static_cast<unsigned long long>(cur.l - prev.l),
              static_cast<unsigned long long>(cur.sig - prev.sig));
     log_device_thermal_state();
-    if (g_perf_diag) onyx_telemetry::log(static_cast<double>(cur.frames - prev.frames) / secs, secs * 1000.0 / static_cast<double>(df));
+    if (g_perf_diag || g_telemetry_log.load(std::memory_order_relaxed)) onyx_telemetry::log(static_cast<double>(cur.frames - prev.frames) / secs, secs * 1000.0 / static_cast<double>(df));
     log_cpu_threads_window(secs, df);
     stage0::log_window(secs, df);
     heapmem::log_stats(secs);

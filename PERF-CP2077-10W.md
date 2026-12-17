@@ -22,3 +22,32 @@ Lessons encoded in this branch:
 
 Recommended <=10 W settings: Machlator, Low textures, Resolution Scaling = AMD FSR 3,
 frame generation off, power profile that lets the GPU boost (not the lowest-power one).
+
+## Settings toggles (per game, in-game panel -> latency/perf section)
+
+| Toggle | Default | Effect |
+|---|---|---|
+| Prime-core frame threads | on | Frame threads keep prime cores on 2-prime layouts |
+| Relaxed present fallback | on | MAILBOX -> FIFO_RELAXED -> IMMEDIATE when refresh cap unlocked |
+| Telemetry log (ONYX-style) | off | ~10 s line: battery mA/V/W/%, CPU per-core load+MHz, GPU MHz+load, cpu/gpu/soc temps, RAM% (n/a where Android hides sysfs unrooted; ONYX root mode reads more) |
+| MetalFX resolution log | off | Logs internal -> output resolution + implementation on change |
+
+## Cloud saves: why they do not work in Machlator (but do in Bannerlator)
+
+Root cause is deliberate stubbing, not a bug: there is no Steam/GOG cloud sync client in the runtime.
+
+- Steam: `runtime/frameworks/darwin_compat_shims.cpp` registers ISteamRemoteStorage
+  FileWrite/FileRead/FileExists as false/0 and IsCloudEnabledForAccount/App as false
+  ("Cloud off (local saves)"), so games fall back to local save paths.
+- GOG (CP2077): `runtime/profiles/cp2077/gog_services.cpp` CloudSaveReady() returns false,
+  SaveDataToCloud is a no-op, Fetch/DeleteCloudSavedGameData return false. The offline
+  GOG shim replaces libGalaxy; there is no Galaxy client session to sync through.
+- The launcher's Steam sign-in (SteamStore.kt, refresh token kept) is for downloading
+  games; nothing uploads/downloads the game's HOME/save folders to Steam Cloud.
+- Bannerlator runs the Windows build under Wine with the real Steam/GOG client paths,
+  so the client's own cloud sync works there.
+- Workaround today: Saves panel Export/Import zip (SaveArchive.kt/SavesUi.kt), or copy
+  saves manually. A real fix needs a cloud sync client (Steam Cloud API via the stored
+  refresh token, or GOG Galaxy cloud endpoints) syncing the save folders before/after
+  a run, with conflict handling -- too large/risky to bolt on here; not attempted.
+- No upstream GitHub issue mentions cloud saves (searched 2026-12-17).

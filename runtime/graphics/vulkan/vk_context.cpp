@@ -1400,7 +1400,7 @@ bool VkContext::create_swapchain(ANativeWindow* /*window*/, uint32_t width, uint
         auto has = [&](VkPresentModeKHR m) { return std::find(pms.begin(), pms.end(), m) != pms.end(); };
         if (has(VK_PRESENT_MODE_MAILBOX_KHR)) {
             present_mode = VK_PRESENT_MODE_MAILBOX_KHR;
-        } else if (has(VK_PRESENT_MODE_FIFO_RELAXED_KHR)) {
+        } else if (present_relaxed_fallback_ && has(VK_PRESENT_MODE_FIFO_RELAXED_KHR)) {
             // No MAILBOX: FIFO_RELAXED still vsyncs on-time frames, but a late frame (the >100 ms hitches seen at a
             // ~10 W cap) is shown at once instead of waiting a whole extra refresh as FIFO would, and it tears less
             // than IMMEDIATE.

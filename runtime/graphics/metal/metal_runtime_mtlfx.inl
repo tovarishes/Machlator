@@ -1879,7 +1879,7 @@ void encode(MlrMTLFXScaler* s, MlrMTLCommandBuffer* cb) {
                                      (static_cast<uint64_t>(ich & 0x3fff) << 28) |
                                      (static_cast<uint64_t>(out_w & 0x3fff) << 14) |
                                      static_cast<uint64_t>(out_h & 0x3fff);
-                if (s_logged.exchange(key, std::memory_order_relaxed) != key) {
+                if (g_mtlfx_res_log.load(std::memory_order_relaxed) && s_logged.exchange(key, std::memory_order_relaxed) != key) {
                     MLR_LOGI(kTag, "MTLFX temporal: %s, internal %ux%u -> output %ux%u (%.2fx)",
                              kImplNames[which], icw, ich, out_w, out_h,
                              icw ? static_cast<double>(out_w) / static_cast<double>(icw) : 0.0);

@@ -497,6 +497,28 @@ internal object PerformancePage {
             MachlatorJni.nativeSetPresentUnlocked(on)
             h.save()
         }
+        fun perfToggles() = MachlatorJni.nativeSetPerfToggles(
+            live.primeCorePlacement, live.presentRelaxedFallback, live.telemetryLog, live.mtlfxResLog)
+        h.switchRow(tr("Prime-core frame threads", "Кадровые потоки на prime-ядрах", "Кадрові потоки на prime-ядрах"),
+            tr("Frame threads keep the fastest cores on 2-prime phones (helps at a ~10 W cap).",
+                "Кадровые потоки держатся самых быстрых ядер на телефонах с 2 prime-ядрами (помогает при лимите ~10 Вт).",
+                "Кадрові потоки тримаються найшвидших ядер на телефонах із 2 prime-ядрами (допомагає за ліміту ~10 Вт)."),
+            live.primeCorePlacement) { on -> live.primeCorePlacement = on; perfToggles(); h.save() }
+        h.switchRow(tr("Relaxed present fallback", "Мягкий fallback показа", "М'який fallback показу"),
+            tr("When MAILBOX present is unavailable, use FIFO_RELAXED so late frames are not held a whole refresh.",
+                "Когда MAILBOX недоступен, использовать FIFO_RELAXED, чтобы поздние кадры не ждали лишнее обновление.",
+                "Коли MAILBOX недоступний, використовувати FIFO_RELAXED, щоб пізні кадри не чекали зайве оновлення."),
+            live.presentRelaxedFallback) { on -> live.presentRelaxedFallback = on; perfToggles(); h.save() }
+        h.switchRow(tr("Telemetry log (ONYX-style)", "Лог телеметрии (как ONYX)", "Лог телеметрії (як ONYX)"),
+            tr("Every ~10 s: battery watts, CPU/GPU frequency and load, temperatures, RAM (what Android lets an app read).",
+                "Каждые ~10 с: ватты батареи, частота и загрузка CPU/GPU, температуры, RAM (что Android даёт читать приложению).",
+                "Кожні ~10 с: вати батареї, частота й завантаження CPU/GPU, температури, RAM (що Android дає читати застосунку)."),
+            live.telemetryLog) { on -> live.telemetryLog = on; perfToggles(); h.save() }
+        h.switchRow(tr("MetalFX resolution log", "Лог разрешения MetalFX", "Лог роздільності MetalFX"),
+            tr("Log the internal render resolution MetalFX/FSR/SGSR upscales from, when it changes.",
+                "Писать внутреннее разрешение, с которого MetalFX/FSR/SGSR делает апскейл, при его изменении.",
+                "Писати внутрішню роздільність, з якої MetalFX/FSR/SGSR робить апскейл, при її зміні."),
+            live.mtlfxResLog) { on -> live.mtlfxResLog = on; perfToggles(); h.save() }
     }
 
     @Suppress("UNUSED_PARAMETER")

@@ -472,6 +472,7 @@ object MachlatorJni {
     // FSR 3 frame generation gets from vsync (half the refresh rate in game frames). Before or while the game runs.
     @JvmStatic
     external fun nativeSetPresentUnlocked(on: Boolean)
+    external fun nativeSetPerfToggles(primeCore: Boolean, presentRelaxed: Boolean, telemetryLog: Boolean, mtlfxResLog: Boolean)
 
     // The game's own frame generation (its "MetalFX" Frame Generation setting): engine 0 = auto (motion vectors, else
     // camera), 1 = camera, 2 = motion vectors, 3 = LSFG on the frame without the interface, 4 = AMD FSR 3.1 (built in).

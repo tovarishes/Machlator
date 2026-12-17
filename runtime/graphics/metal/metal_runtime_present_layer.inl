@@ -137,6 +137,11 @@ std::atomic<uint64_t> g_surface_resized{0};  // (width << 32) | height of the pe
 // set_present_unlocked: the wanted state (seeded into VkContext at its creation) and a pending swapchain rebuild.
 std::atomic<bool> g_present_unlocked{false};
 std::atomic<bool> g_present_mode_dirty{false};
+// Per-game Settings perf/logging toggles (set_perf_toggles): performance on, verbose logging off by default.
+std::atomic<bool> g_prime_core_placement{true};
+std::atomic<bool> g_present_relaxed_fallback{true};
+std::atomic<bool> g_telemetry_log{false};
+std::atomic<bool> g_mtlfx_res_log{false};
 
 void apply_surface_changes() {
     ANativeWindow* nw = nullptr;
@@ -238,6 +243,7 @@ void apply_surface_changes() {
                 vkDeviceWaitIdle(g_vk->device());
                 purge_swapchain_fb_cache_locked();
                 g_vk->set_present_unlocked(unlocked);
+                g_vk->set_present_relaxed_fallback(g_present_relaxed_fallback.load(std::memory_order_relaxed));
                 ok = g_vk->recreate_swapchain(g_vk->swapchain_extent().width, g_vk->swapchain_extent().height);
                 g_swapchain_gen.fetch_add(1, std::memory_order_relaxed);
             }

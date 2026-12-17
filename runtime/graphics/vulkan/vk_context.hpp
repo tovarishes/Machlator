@@ -373,6 +373,7 @@ public:
     // MAILBOX (no tearing: the newest image replaces a queued one) if the surface offers it, else IMMEDIATE, else
     // FIFO. Takes effect at the next create_swapchain / recreate_swapchain. present_mode() = the mode in use.
     void set_present_unlocked(bool on) { present_unlocked_ = on; }
+    void set_present_relaxed_fallback(bool on) { present_relaxed_fallback_ = on; }
     bool present_unlocked() const { return present_unlocked_; }
     VkPresentModeKHR present_mode() const { return present_mode_; }
     // True once after the display orientation stopped matching the swapchain's pre-rotation (the phone was turned
@@ -544,6 +545,7 @@ private:
     VkSurfaceTransformFlagBitsKHR swapchain_created_for_ = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;  // currentTransform then
     bool prerotate_ = true;
     bool present_unlocked_ = false;
+    bool present_relaxed_fallback_ = true;
     VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     std::atomic<bool> rotation_stale_{false};
     std::atomic<int64_t> last_transform_check_ns_{0};

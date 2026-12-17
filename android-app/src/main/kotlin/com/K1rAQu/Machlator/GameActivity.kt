@@ -1700,6 +1700,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback {
         // Not in the PSO warm-up: it compiles everything itself, on its own threads.
         MachlatorJni.nativeSetPipelinesNoWait(!psoWarmupOnly && !live.waitsForShaders())
         MachlatorJni.nativeSetPresentUnlocked(!psoWarmupOnly && live.unlockRefresh)
+        MachlatorJni.nativeSetPerfToggles(live.primeCorePlacement, live.presentRelaxedFallback, live.telemetryLog, live.mtlfxResLog)
         MachlatorJni.nativeSetGameFg(live.gameFgEngine)
         // The engine of frame generation at present, before the run: with the built-in FSR 3.1 chosen the swapchain is
         // made with the two extra images its generated frames need (LSFG gets them through its DLL).

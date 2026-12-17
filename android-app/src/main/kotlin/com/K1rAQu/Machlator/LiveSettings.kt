@@ -57,6 +57,14 @@ class LiveSettings {
     fun waitsForShaders(): Boolean = debugMode && waitForShaders
     /** Presents do not wait for the display's refresh (swapchain MAILBOX): lifts the FSR 3 frame generation cap (0.1.271). */
     var unlockRefresh = false
+    /** Perf (CP2077 ~10 W runs): frame threads keep the prime cores on 2-prime layouts. Default on. */
+    var primeCorePlacement = true
+    /** Perf: present-unlocked may fall back to FIFO_RELAXED when MAILBOX is unavailable. Default on. */
+    var presentRelaxedFallback = true
+    /** Logging: ONYX-style telemetry line (battery W, CPU/GPU freq+load, temps, RAM) every ~10 s. Default off. */
+    var telemetryLog = false
+    /** Logging: log MetalFX internal -> output resolution when it changes. Default off. */
+    var mtlfxResLog = false
     /** On-screen controller: shown at all, seconds without a touch before it fades out (0 = never), opacity %. */
     var padEnabled = true
     var padAutoHideSec = 5
@@ -295,6 +303,10 @@ class LiveSettings {
         p.setProperty(K_ADPF, adpf.toString())
         p.setProperty(K_LOW_LATENCY, lowLatency.toString())
         p.setProperty(K_UNLOCK_REFRESH, unlockRefresh.toString())
+        p.setProperty(K_PRIME_CORE, primeCorePlacement.toString())
+        p.setProperty(K_PRESENT_RELAXED, presentRelaxedFallback.toString())
+        p.setProperty(K_TELEMETRY_LOG, telemetryLog.toString())
+        p.setProperty(K_MTLFX_RES_LOG, mtlfxResLog.toString())
         p.setProperty(K_WAIT_FOR_SHADERS, waitForShaders.toString())
         p.setProperty(K_PAD_ENABLED, padEnabled.toString())
         p.setProperty(K_PAD_AUTOHIDE, padAutoHideSec.toString())
@@ -512,6 +524,10 @@ class LiveSettings {
         private const val K_ADPF = "adpf"
         private const val K_LOW_LATENCY = "low_latency"
         private const val K_UNLOCK_REFRESH = "unlock_refresh"
+        private const val K_PRIME_CORE = "prime_core_placement"
+        private const val K_PRESENT_RELAXED = "present_relaxed_fallback"
+        private const val K_TELEMETRY_LOG = "telemetry_log"
+        private const val K_MTLFX_RES_LOG = "mtlfx_res_log"
         private const val K_WAIT_FOR_SHADERS = "wait_for_shaders"
         private const val K_PAD_ENABLED = "pad_enabled"
         private const val K_PAD_AUTOHIDE = "pad_autohide_sec"
@@ -695,6 +711,10 @@ class LiveSettings {
             s.adpf = int(K_ADPF, ADPF_ON).coerceIn(ADPF_OFF, ADPF_EFFICIENT)
             s.lowLatency = bool(K_LOW_LATENCY, false)
             s.unlockRefresh = bool(K_UNLOCK_REFRESH, false)
+            s.primeCorePlacement = bool(K_PRIME_CORE, true)
+            s.presentRelaxedFallback = bool(K_PRESENT_RELAXED, true)
+            s.telemetryLog = bool(K_TELEMETRY_LOG, false)
+            s.mtlfxResLog = bool(K_MTLFX_RES_LOG, false)
             s.waitForShaders = bool(K_WAIT_FOR_SHADERS, false)
             s.padEnabled = bool(K_PAD_ENABLED, true)
             s.padAutoHideSec = int(K_PAD_AUTOHIDE, 5).let { if (it in AUTO_HIDE_SECONDS) it else 5 }

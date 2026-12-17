@@ -5,6 +5,7 @@
 // tests/test_darwin/thread_placement_test.cpp runs all of it on the PC.
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -35,6 +36,8 @@ struct Masks {
 
 // `classes`: slowest first. `frame_threads`: how many threads share the frame cores.
 // 8s Gen 4 (0-1 2.02, 5-6 2.80, 2-4 3.01, 7 3.21 GHz): frame 2-4 + 7, the rest 0-1 + 5-6.
+// Settings toggle "Prime-core frame threads" (default on; set from the in-game panel via JNI).
+inline std::atomic<bool>& prime_core_placement_flag() { static std::atomic<bool> f{true}; return f; }
 inline Masks pick_masks(const std::vector<CoreClass>& classes, CoreMask allowed, int frame_threads) {
     Masks out;
     if (core_count(allowed) < 4) return out;  // the player gave the game few cores: nothing to share out
@@ -49,7 +52,7 @@ inline Masks pick_masks(const std::vector<CoreClass>& classes, CoreMask allowed,
     // would need nearly every core, so the old rule gave up and left the frame threads free to land on slow-clocked
     // cores (CP2077 at a ~10 W cap: prime cores at 3.17 GHz, the rest at 1.12 GHz, frame hitches). The intermittent
     // present/commit threads timeshare the prime cores; job workers keep the performance cores.
-    if (core_count(have.back()) >= 2) {
+    if (prime_core_placement_flag().load(std::memory_order_relaxed) && core_count(have.back()) >= 2) {
         CoreMask rest = allowed & ~have.back();
         if (core_count(rest) >= 2) {
             out.frame = have.back();

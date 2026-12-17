@@ -5,6 +5,7 @@
 #include <sched.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -1029,6 +1030,14 @@ Java_com_K1rAQu_Machlator_MachlatorJni_nativeSetLowLatency(JNIEnv* /*env*/, jcla
 extern "C" JNIEXPORT void JNICALL
 Java_com_K1rAQu_Machlator_MachlatorJni_nativeSetPresentUnlocked(JNIEnv* /*env*/, jclass /*clazz*/, jboolean on) {
     machlator::gfx::metal::set_present_unlocked(on == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_K1rAQu_Machlator_MachlatorJni_nativeSetPerfToggles(JNIEnv* /*env*/, jclass /*clazz*/, jboolean prime,
+                                                            jboolean relaxed, jboolean telemetry, jboolean mtlfx_log) {
+    machlator::gfx::metal::set_perf_toggles(prime == JNI_TRUE, relaxed == JNI_TRUE, telemetry == JNI_TRUE,
+                                            mtlfx_log == JNI_TRUE);
+    machlator::darwin::placement::prime_core_placement_flag().store(prime == JNI_TRUE, std::memory_order_relaxed);
 }
 
 // The game's own frame generation (gfx::metal::set_game_fg): generator 0 auto, 1 camera, 2 motion vectors, 3 LSFG,

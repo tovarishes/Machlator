@@ -255,6 +255,20 @@ void set_present_unlocked(bool on) {
 
 bool present_unlocked_requested() { return g_present_unlocked.load(std::memory_order_relaxed); }
 
+void set_perf_toggles(bool prime, bool relaxed, bool telemetry, bool mtlfx_log) {
+    g_prime_core_placement.store(prime, std::memory_order_relaxed);
+    const bool prev_relaxed = g_present_relaxed_fallback.exchange(relaxed, std::memory_order_relaxed);
+    g_telemetry_log.store(telemetry, std::memory_order_relaxed);
+    g_mtlfx_res_log.store(mtlfx_log, std::memory_order_relaxed);
+    if (prev_relaxed != relaxed) g_present_mode_dirty.store(true, std::memory_order_release);
+    MLR_LOGI(kTag, "Perf toggles: prime-core placement %s, relaxed present fallback %s, telemetry log %s, MetalFX resolution log %s",
+             prime ? "on" : "off", relaxed ? "on" : "off", telemetry ? "on" : "off", mtlfx_log ? "on" : "off");
+}
+bool prime_core_placement() { return g_prime_core_placement.load(std::memory_order_relaxed); }
+bool present_relaxed_fallback() { return g_present_relaxed_fallback.load(std::memory_order_relaxed); }
+bool telemetry_log() { return g_telemetry_log.load(std::memory_order_relaxed); }
+bool mtlfx_res_log() { return g_mtlfx_res_log.load(std::memory_order_relaxed); }
+
 void add_present_observer(void (*fn)(uint64_t frame)) {
     for (std::atomic<void (*)(uint64_t)>& slot : g_present_observers) {
         void (*expected)(uint64_t) = nullptr;

@@ -79,6 +79,12 @@ void surface_resized(uint32_t width, uint32_t height);
 // swapchain is rebuilt at the next drawable.
 void set_present_unlocked(bool on);
 bool present_unlocked_requested();  // the last set_present_unlocked value (the runner seeds VkContext with it)
+// Per-game Settings toggles (LiveSettings, in-game panel): performance defaults on, verbose logging off.
+void set_perf_toggles(bool prime_core_placement, bool present_relaxed_fallback, bool telemetry_log, bool mtlfx_res_log);
+bool prime_core_placement();
+bool present_relaxed_fallback();
+bool telemetry_log();
+bool mtlfx_res_log();
 // In-game setting (2026-12-10): the present-time spatial upscaler for a game without a MetalFX upscaler. 0 = bilinear
 // (blit), 1 = AMD FSR 1 (EASU + RCAS), 2 = Qualcomm SGSR 1. It runs when the game's frame is smaller than the swapchain
 // (the launcher gives the surface the screen's own size while one is chosen). `sharpness` 0..1. Any thread, any time;
