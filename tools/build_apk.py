@@ -36,6 +36,9 @@ OUT_APK = ROOT / "work" / "Machlator.apk"
 VARIANTS = {
     "ludashi": ("com.ludashi.benchmark", "Machlator LD", "ld", ROOT / "work" / "Machlator-ludashi.apk"),
     "pubg": ("com.tencent.ig", "Machlator PG", "pg", ROOT / "work" / "Machlator-pubg.apk"),
+    # Fork variant (perf/cp2077-10w): side-by-side install next to upstream Machlator for A/B testing.
+    # Reuses the "ld" launcher icons; not in AppRelease.VARIANTS, so it never self-updates from upstream.
+    "perf": ("com.tovarishes.MachlatorPerf", "Machlator Perf", "ld", ROOT / "work" / "Machlator-perf.apk"),
 }
 # Object files and dependency lists survive between builds (WORK is wiped every time): only translation units whose
 # source, headers or flags changed are compiled again.
