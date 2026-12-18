@@ -1167,6 +1167,45 @@ class MainActivity : Activity() {
                 "Перемикається і в грі."),
             Ui.DIM, 11f,
         ))
+        // Perf/logging toggles (CP2077 ~10 W runs): same LiveSettings values as the in-game overlay panel, so
+        // launcher and overlay stay in sync through live_settings.properties; applied at the next game start
+        // (GameActivity.nativeSetPerfToggles) and switchable in the game.
+        val (primeRow, primeSw) = ui.toggle(
+            tr("Prime-core frame threads", "Кадровые потоки на prime-ядрах", "Кадрові потоки на prime-ядрах"),
+            tr("Frame threads keep the fastest cores on 2-prime phones (helps at a ~10 W cap). Also switchable in the game.",
+                "Кадровые потоки держатся самых быстрых ядер на телефонах с 2 prime-ядрами (помогает при лимите ~10 Вт). Переключается и в игре.",
+                "Кадрові потоки тримаються найшвидших ядер на телефонах із 2 prime-ядрами (допомагає за ліміту ~10 Вт). Перемикається і в грі."),
+            live.primeCorePlacement,
+        ) { live.primeCorePlacement = it; live.save(this) }
+        liveSync += { if (primeSw.isChecked != live.primeCorePlacement) primeSw.isChecked = live.primeCorePlacement }
+        pace.addView(primeRow)
+        val (relaxedRow, relaxedSw) = ui.toggle(
+            tr("Relaxed present fallback", "Мягкий fallback показа", "М'який fallback показу"),
+            tr("When MAILBOX present is unavailable, use FIFO_RELAXED so late frames are not held a whole refresh. Also switchable in the game.",
+                "Когда MAILBOX недоступен, использовать FIFO_RELAXED, чтобы поздние кадры не ждали лишнее обновление. Переключается и в игре.",
+                "Коли MAILBOX недоступний, використовувати FIFO_RELAXED, щоб пізні кадри не чекали зайве оновлення. Перемикається і в грі."),
+            live.presentRelaxedFallback,
+        ) { live.presentRelaxedFallback = it; live.save(this) }
+        liveSync += { if (relaxedSw.isChecked != live.presentRelaxedFallback) relaxedSw.isChecked = live.presentRelaxedFallback }
+        pace.addView(relaxedRow)
+        val (telemetryRow, telemetrySw) = ui.toggle(
+            tr("Telemetry log (ONYX-style)", "Лог телеметрии (как ONYX)", "Лог телеметрії (як ONYX)"),
+            tr("Every ~10 s: battery watts, CPU/GPU frequency and load, temperatures, RAM (what Android lets an app read). Also switchable in the game.",
+                "Каждые ~10 с: ватты батареи, частота и загрузка CPU/GPU, температуры, RAM (что Android даёт читать приложению). Переключается и в игре.",
+                "Кожні ~10 с: вати батареї, частота й завантаження CPU/GPU, температури, RAM (що Android дає читати застосунку). Перемикається і в грі."),
+            live.telemetryLog,
+        ) { live.telemetryLog = it; live.save(this) }
+        liveSync += { if (telemetrySw.isChecked != live.telemetryLog) telemetrySw.isChecked = live.telemetryLog }
+        pace.addView(telemetryRow)
+        val (mtlfxLogRow, mtlfxLogSw) = ui.toggle(
+            tr("MetalFX resolution log", "Лог разрешения MetalFX", "Лог роздільності MetalFX"),
+            tr("Log the internal render resolution MetalFX/FSR/SGSR upscales from, when it changes. Also switchable in the game.",
+                "Писать внутреннее разрешение, с которого MetalFX/FSR/SGSR делает апскейл, при его изменении. Переключается и в игре.",
+                "Писати внутрішню роздільність, з якої MetalFX/FSR/SGSR робить апскейл, при її зміні. Перемикається і в грі."),
+            live.mtlfxResLog,
+        ) { live.mtlfxResLog = it; live.save(this) }
+        liveSync += { if (mtlfxLogSw.isChecked != live.mtlfxResLog) mtlfxLogSw.isChecked = live.mtlfxResLog }
+        pace.addView(mtlfxLogRow)
         col.addView(pace, ui.panelLp())
         return col
     }

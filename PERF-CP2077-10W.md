@@ -23,7 +23,7 @@ Lessons encoded in this branch:
 Recommended <=10 W settings: Machlator, Low textures, Resolution Scaling = AMD FSR 3,
 frame generation off, power profile that lets the GPU boost (not the lowest-power one).
 
-## Settings toggles (per game, in-game panel -> latency/perf section)
+## Settings toggles (per game: launcher Graphics -> Latency and power, and in-game panel; same values, kept in sync)
 
 | Toggle | Default | Effect |
 |---|---|---|
