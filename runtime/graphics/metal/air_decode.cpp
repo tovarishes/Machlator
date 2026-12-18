@@ -464,6 +464,7 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
 
     std::vector<uint32_t> block_stack;
     std::string record_error;  // first record the decoder cannot represent faithfully (fails the translation)
+    std::vector<std::pair<uint32_t, std::string>> vst_names;  // module VALUE_SYMTAB of pre-v2 modules: value id, name
 
     bool ok = walk_llvm_bitcode(
         fn.bitcode.data(), fn.bitcode.size(),
@@ -571,26 +572,46 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
                             if (callee != mod.entry_fn_val_idx &&
                                 std::find(defined_fns.begin(), defined_fns.end(), callee) != defined_fns.end() &&
                                 mod.types[mod.values[callee].type_id].elems.size() == call.args.size() + 1) {
-                                std::string strtab = mod.strtab, ignored;
+                                // Pre-v2 modules name them in the module's VALUE_SYMTAB, also at the end.
+                                std::string strtab = mod.strtab, ignored, entry_vst, callee_vst;
                                 if (strtab.empty()) {
+                                    std::vector<uint32_t> blocks;
                                     walk_llvm_bitcode(
                                         fn.bitcode.data(), fn.bitcode.size(),
                                         [&](const BitcodeRecord& r) {
-                                            if (r.kind == BitcodeRecord::Kind::Record && r.ops &&
-                                                r.block_id == 23 /* STRTAB_BLOCK_ID */ && r.rec_code == 1 &&
-                                                r.blob && !r.blob->empty()) {
+                                            if (r.kind == BitcodeRecord::Kind::EnterSubblock) {
+                                                blocks.push_back(r.block_id);
+                                            } else if (r.kind == BitcodeRecord::Kind::EndBlock) {
+                                                if (!blocks.empty()) blocks.pop_back();
+                                            } else if (r.ops && r.block_id == 23 /* STRTAB_BLOCK_ID */ &&
+                                                       r.rec_code == 1 && r.blob && !r.blob->empty()) {
                                                 strtab.assign(reinterpret_cast<const char*>(r.blob->data()),
                                                               r.blob->size());
+                                            } else if (r.ops && r.block_id == 14 && blocks.size() >= 2 &&
+                                                       blocks[blocks.size() - 2] == 8 &&
+                                                       (r.rec_code == 1 || r.rec_code == 3)) {
+                                                const size_t first = r.rec_code == 1 ? 1 : 2;
+                                                const auto& o = *r.ops;
+                                                if (o.size() <= first) return;
+                                                std::string* dst = o[0] == mod.entry_fn_val_idx ? &entry_vst
+                                                                   : o[0] == callee             ? &callee_vst
+                                                                                                : nullptr;
+                                                if (!dst) return;
+                                                dst->clear();
+                                                for (size_t i = first; i < o.size(); ++i) {
+                                                    dst->push_back(static_cast<char>(o[i]));
+                                                }
                                             }
                                         },
                                         ignored);
                                 }
                                 const AirValue& ev_fn = mod.values[mod.entry_fn_val_idx];
                                 const AirValue& cv_fn = mod.values[callee];
-                                const std::string entry_name = read_strtab(strtab, ev_fn.strtab_off, ev_fn.strtab_len);
-                                is_internal_twin = !entry_name.empty() &&
-                                                   read_strtab(strtab, cv_fn.strtab_off, cv_fn.strtab_len) ==
-                                                       entry_name + ".internal";
+                                const std::string entry_name =
+                                    mod.version >= 2 ? read_strtab(strtab, ev_fn.strtab_off, ev_fn.strtab_len) : entry_vst;
+                                const std::string callee_name =
+                                    mod.version >= 2 ? read_strtab(strtab, cv_fn.strtab_off, cv_fn.strtab_len) : callee_vst;
+                                is_internal_twin = !entry_name.empty() && callee_name == entry_name + ".internal";
                             }
                             if (is_internal_twin) {
                                 inline_callee = callee;
@@ -622,8 +643,23 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
                 return !inlining ? b : (b == 0 ? inline_bb : inline_bb_base + b - 1);
             };
 
+            // Module records of version 2 (LLVM 5+) begin with the name's place in the string table; older ones
+            // (Metal's AIR for macOS 10.13 and the like) have no such pair and name their values in the module's
+            // VALUE_SYMTAB instead. Until 0.4.59 the old ones were read as new: the type and "declaration only" came
+            // from the wrong fields, no function had a body, and every shader fell back (Mina the Hollower, issue 56).
+            const size_t sb = mod.version >= 2 ? 2 : 0;
             if (bid == 23 /* STRTAB_BLOCK_ID */ && rc == 1 && ev.blob && !ev.blob->empty()) {
                 mod.strtab.assign(reinterpret_cast<const char*>(ev.blob->data()), ev.blob->size());
+            } else if (bid == 14 /* VALUE_SYMTAB_BLOCK_ID */ && block_stack.size() >= 2 &&
+                       block_stack[block_stack.size() - 2] == 8 /* the module's own, not a function's */) {
+                // VST_CODE_ENTRY [valueid, namechar...], VST_CODE_FNENTRY [valueid, offset, namechar...]
+                const size_t first = rc == 1 ? 1 : rc == 3 ? 2 : 0;
+                if (first && ops.size() > first) {
+                    std::string s;
+                    s.reserve(ops.size() - first);
+                    for (size_t i = first; i < ops.size(); ++i) s.push_back(static_cast<char>(ops[i]));
+                    vst_names.emplace_back(static_cast<uint32_t>(ops[0]), std::move(s));
+                }
             } else if (bid == 8 /* MODULE_BLOCK_ID */) {
                 if (rc == 1 && !ops.empty()) {
                     mod.version = static_cast<uint32_t>(ops[0]);
@@ -631,15 +667,17 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
                     std::string s;
                     for (uint64_t c : ops) s.push_back(static_cast<char>(c));
                     section_names.push_back(std::move(s));
-                } else if (rc == 7 /* GLOBALVAR */ && ops.size() >= 5) {
+                } else if (rc == 7 /* GLOBALVAR */ && ops.size() >= sb + 3) {
                     AirValue gv;
                     gv.kind = AirValue::Global;
-                    gv.strtab_off = ops[0];
-                    gv.strtab_len = ops[1];
-                    gv.name = read_strtab(mod.strtab, ops[0], ops[1]);
-                    uint32_t raw_ty = static_cast<uint32_t>(ops[2]);
-                    // ops[3] = addrspace << 2 | explicit_type << 1 | is_constant
-                    uint32_t explicit_flag = static_cast<uint32_t>(ops[3]);
+                    if (sb) {
+                        gv.strtab_off = ops[0];
+                        gv.strtab_len = ops[1];
+                        gv.name = read_strtab(mod.strtab, ops[0], ops[1]);
+                    }
+                    uint32_t raw_ty = static_cast<uint32_t>(ops[sb]);
+                    // ops[sb + 1] = addrspace << 2 | explicit_type << 1 | is_constant
+                    uint32_t explicit_flag = static_cast<uint32_t>(ops[sb + 1]);
                     gv.type_id = raw_ty;
                     if (!(explicit_flag & 2u) && raw_ty < mod.types.size() &&
                         mod.types[raw_ty].kind == AirType::Pointer) {
@@ -647,23 +685,32 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
                     }
                     gv.addrspace = (explicit_flag & 2u) ? ((explicit_flag >> 2) & 0xFFFFFFu)
                                                         : (raw_ty < mod.types.size() ? mod.types[raw_ty].addrspace : 0u);
-                    gv.init_id = static_cast<uint32_t>(ops[4]);
+                    gv.init_id = static_cast<uint32_t>(ops[sb + 2]);
                     mod.values.push_back(std::move(gv));
-                } else if (rc == 8 /* FUNCTION */ && ops.size() >= 5) {
+                } else if (rc == 8 /* FUNCTION */ && ops.size() >= sb + 3) {
                     AirValue fv;
                     fv.kind = AirValue::Global;
-                    fv.strtab_off = ops[0];
-                    fv.strtab_len = ops[1];
-                    fv.name = read_strtab(mod.strtab, ops[0], ops[1]);
-                    fv.type_id = static_cast<uint32_t>(ops[2]);
-                    bool is_proto = (ops[4] != 0);
+                    if (sb) {
+                        fv.strtab_off = ops[0];
+                        fv.strtab_len = ops[1];
+                        fv.name = read_strtab(mod.strtab, ops[0], ops[1]);
+                    }
+                    fv.type_id = static_cast<uint32_t>(ops[sb]);
+                    // Bitcode before LLVM 3.7 gave the function's pointer type here.
+                    if (fv.type_id < mod.types.size() && mod.types[fv.type_id].kind == AirType::Pointer &&
+                        mod.types[fv.type_id].pointee < mod.types.size() &&
+                        mod.types[mod.types[fv.type_id].pointee].kind == AirType::Function) {
+                        fv.type_id = mod.types[fv.type_id].pointee;
+                    }
+                    bool is_proto = (ops[sb + 2] != 0);
                     fv.init_id = is_proto ? 1u : 0u;  // 0 == defined, 1 == proto
                     if (!is_proto) {
                         ++func_def_seen;
                         defined_fns.push_back(static_cast<uint32_t>(mod.values.size()));
-                        // [strtab offset, size, type, cc, isproto, linkage, paramattr, alignment, section, ...]
-                        if (ops.size() > 8 && ops[8] != 0 && ops[8] <= section_names.size() &&
-                            section_names[ops[8] - 1] == "air.static_init") {
+                        // [(strtab offset, size,) type, cc, isproto, linkage, paramattr, alignment, section, ...]
+                        const size_t sec = sb + 6;
+                        if (ops.size() > sec && ops[sec] != 0 && ops[sec] <= section_names.size() &&
+                            section_names[ops[sec] - 1] == "air.static_init") {
                             static_init_fns.insert(static_cast<uint32_t>(mod.values.size()));
                         }
                     }
@@ -1234,6 +1281,11 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
         },
         out_error);
 
+    if (ok && mod.version == 0) {
+        // Version 0 numbers operands absolutely; every instruction reader here takes them as relative (version 1+).
+        out_error = "Bitcode module version 0 (absolute value ids) is not supported";
+        return false;
+    }
     if (!ok || mod.entry_fn_val_idx == ~0u) {
         if (out_error.empty()) out_error = "No entry function body decoded";
         return false;
@@ -1258,6 +1310,12 @@ bool decode_air_module(const MetallibFunction& fn_in, AirModule& mod, std::strin
     for (AirValue& v : init_values) {
         if (v.kind == AirValue::Global && v.name.empty() && v.strtab_len > 0) {
             v.name = read_strtab(mod.strtab, v.strtab_off, v.strtab_len);
+        }
+    }
+    // Pre-v2 modules: names from the module's value symbol table (module-level value ids, as mod.values is numbered).
+    for (auto& [id, name] : vst_names) {
+        if (id < mod.values.size() && mod.values[id].kind == AirValue::Global && mod.values[id].name.empty()) {
+            mod.values[id].name = std::move(name);
         }
     }
     apply_function_constants(mod, fn.name);

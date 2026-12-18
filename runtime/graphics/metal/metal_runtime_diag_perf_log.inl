@@ -1041,8 +1041,9 @@ inline void log(double fps, double frame_ms) {
             std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", idx);
             long long khz = 0;
             const bool have_f = read_ll(path, &khz);
+            if (off + 24 >= sizeof(cpu)) break;
             const int w = std::snprintf(cpu + off, sizeof(cpu) - off, "%sc%d %.0f%%@%s", off ? " " : "", idx,
-                                        dt > 0 ? 100.0 * static_cast<double>(db) / static_cast<double>(dt) : 0.0,
+                                        dt > 0 ? std::clamp(100.0 * static_cast<double>(db) / static_cast<double>(dt), 0.0, 100.0) : 0.0,
                                         have_f ? (std::snprintf(buf, sizeof(buf), "%.0fMHz", static_cast<double>(khz) / 1000.0), buf) : "n/a");
             if (w < 0 || static_cast<size_t>(w) >= sizeof(cpu) - off) break;
             off += static_cast<size_t>(w);

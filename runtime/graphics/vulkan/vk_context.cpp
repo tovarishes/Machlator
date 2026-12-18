@@ -91,6 +91,9 @@ bool VkContext::create_instance(const std::vector<const char*>& requested_exts, 
     std::vector<const char*> inst_exts = requested_exts;
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = "Machlator";
+    // The engine's name, as DXVK and VKD3D give theirs: layers and overlays (a performance HUD) tell the translation
+    // layer the game runs on by it.
+    app.pEngineName = "Machlator";
     app.apiVersion = VK_API_VERSION_1_3;
 
     VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};

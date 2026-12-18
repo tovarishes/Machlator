@@ -1725,7 +1725,11 @@ void register_darwin_symbols(
         return rc;
     });
     reg("_getenv", +[](const char* name) -> char* {
-        char* v = std::getenv(name);
+        // Steam's SDL_GAMECONTROLLER_IGNORE_DEVICES(_EXCEPT) lists the host's controllers. The runtime's virtual pad,
+        // an Xbox 360 one, is on it, and Rewired honoured it and ignored the only pad (Drova, Cult of the Lamb). The
+        // host's SDL still reads the list to pick Steam's pad, so it is hidden here, not removed from the environment.
+        const bool host_devices = name && std::string_view(name).starts_with("SDL_GAMECONTROLLER_IGNORE_DEVICES");
+        char* v = host_devices ? nullptr : std::getenv(name);
         if (name) {
             // Once per variable name (games ask for the same ones every frame); verbose logs keep every call.
             static std::mutex s_mtx;
@@ -1736,7 +1740,8 @@ void register_darwin_symbols(
                 first = s_seen.size() < 256 && s_seen.insert(name).second;
             }
             if (first) {
-                MLR_LOGI("MLR_CRT", "getenv('%s') -> '%s' (logged once per name)", name, v ? v : "<null>");
+                MLR_LOGI("MLR_CRT", "getenv('%s') -> '%s' (logged once per name)%s", name, v ? v : "<null>",
+                         host_devices ? ", hidden from the game" : "");
             } else {
                 MLR_LOGD("MLR_CRT", "getenv('%s') -> '%s'", name, v ? v : "<null>");
             }

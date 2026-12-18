@@ -43,6 +43,7 @@ runtime and Darwin interfaces that the runtime provides are written from scratch
 | Mesa BPTC tables (BC6H / BC7 partitions, anchors, modes) | MIT | `runtime/graphics/metal/shaders/bcn_decode_tables.glsl` | yes, as SPIR-V inside `libmachlator.so` |
 | Android NDK interfaces (AAudio, media, native_window, log) | Apache-2.0 | `linux/compat/`: declarations of the part the runtime uses, with the NDK's values; implemented by `linux/host/android_*.cpp` | no; Linux build only |
 | LLVM libc++ / libc++abi / libunwind 18.1.8, built with the NDK's `__ndk1` namespace | Apache-2.0 WITH LLVM-exception | `linux/docker/Dockerfile`, statically linked | no; in the Linux `machlator` executable |
+| FFmpeg 8.0.1: libavformat, libavcodec, libavutil, libswresample, libswscale (decoders only) | LGPL-2.1-or-later | built by `linux/docker/Dockerfile` from the release tarball; see below | no; shared libraries in the Linux package's `lib/` |
 
 ---
 
@@ -315,6 +316,19 @@ THE SOFTWARE.
 - Apache Commons Lang 3.20.0 (org.apache.commons): Apache-2.0, <https://commons.apache.org/proper/commons-lang/>
 - In the APK: `assets/licenses/Steam-LIBRARIES.txt` (this list) and the licence and notice files found inside the
   libraries (`Steam-*.txt`). The text of the Apache License 2.0 is `Kotlin-Apache-2.0.txt`.
+
+## FFmpeg: LGPL-2.1-or-later
+
+- Where: the Linux package's `lib/` (`libavformat.so.62`, `libavcodec.so.62`, `libavutil.so.60`,
+  `libswresample.so.6`, `libswscale.so.9`), opened at run time by `linux/host/android_media.cpp` to play games'
+  movies. They are separate shared libraries: replace them with another FFmpeg 8 build of the same sonames, or delete
+  `lib/` to use the system's.
+- Source: <https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz> (SHA-256
+  `05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41`), unmodified, configured as in
+  `linux/docker/Dockerfile` (no GPL or non-free parts).
+- Licence: GNU Lesser General Public License v2.1 or later, carried as `lib/COPYING.LGPLv2.1`.
+
+---
 
 ## LLVM libc++ and libc++abi: Apache-2.0 WITH LLVM-exception
 
