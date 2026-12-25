@@ -416,11 +416,13 @@ class LiveSettings {
         const val TURBO_OFF = 0
         const val TURBO_MAX_CLOCK = 1
         const val TURBO_KEEP_AWAKE = 2
-        val TURBO_LABELS get() = listOf(str(R.string.off_2), str(R.string.max_clock), str(R.string.awake))
+        const val TURBO_10W = 3
+        val TURBO_LABELS get() = listOf(str(R.string.off_2), str(R.string.max_clock), str(R.string.awake), "10W")
         /** What the launcher's status box and the HUD say for a GPU Turbo mode ("" = off). */
         fun turboLabel(mode: Int): String = when (mode) {
             TURBO_MAX_CLOCK -> str(R.string.max_clock)
             TURBO_KEEP_AWAKE -> str(R.string.awake)
+            TURBO_10W -> "10W"
             else -> ""
         }
         const val GAME_FG_AUTO = 0
@@ -597,7 +599,7 @@ class LiveSettings {
                 null -> if (old.getBoolean(LogStorage.KEY_GPU_TURBO, false)) TURBO_KEEP_AWAKE else TURBO_OFF
                 "true" -> TURBO_KEEP_AWAKE
                 "false" -> TURBO_OFF
-                else -> v.toIntOrNull()?.takeIf { it in TURBO_OFF..TURBO_KEEP_AWAKE } ?: TURBO_OFF
+                else -> v.toIntOrNull()?.takeIf { it in TURBO_OFF..TURBO_10W } ?: TURBO_OFF
             }
             s.adpf = int(K_ADPF, ADPF_ON).coerceIn(ADPF_OFF, ADPF_EFFICIENT)
             s.lowLatency = bool(K_LOW_LATENCY, false)

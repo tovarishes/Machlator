@@ -11,8 +11,8 @@ android {
         applicationId = "com.tovarishes.MachlatorPerf"
         minSdk = 31
         targetSdk = 35
-        versionCode = 512
-        versionName = "0.6.11"
+        versionCode = 513
+        versionName = "0.6.12"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

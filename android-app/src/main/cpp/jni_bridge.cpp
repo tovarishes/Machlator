@@ -803,7 +803,7 @@ Java_com_K1rAQu_Machlator_MachlatorJni_nativeRunGame(
     cfg.tu_debug = jstring_to_std(env, tu_debug);
     cfg.tu_autotune_algo = jstring_to_std(env, tu_autotune_algo);
     cfg.ir3_shader_debug = jstring_to_std(env, ir3_shader_debug);
-    cfg.gpu_turbo = (gpu_turbo >= machlator::gfx::vk::kGpuTurboOff && gpu_turbo <= machlator::gfx::vk::kGpuTurboKeepAwake)
+    cfg.gpu_turbo = (gpu_turbo >= machlator::gfx::vk::kGpuTurboOff && gpu_turbo <= machlator::gfx::vk::kGpuTurbo10W)
                         ? static_cast<int>(gpu_turbo)
                         : machlator::gfx::vk::kGpuTurboOff;
     cfg.startup_build = startup_build;

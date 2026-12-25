@@ -9,11 +9,14 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <algorithm>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <mutex>
 #include <thread>
 
@@ -127,6 +130,7 @@ const char* mode_name(int mode) {
         case kGpuTurboOff: return "off";
         case kGpuTurboMaxClock: return "max clock";
         case kGpuTurboKeepAwake: return "keep awake";
+        case kGpuTurbo10W: return "10W duty";
         default: return "?";
     }
 }
@@ -154,6 +158,28 @@ unsigned g_last_ts MLR_GUARDED_BY(g_turbo_mtx) = 0;
 bool g_last_ts_valid MLR_GUARDED_BY(g_turbo_mtx) = false;
 // The thermal guard holds the game to 30 fps: the chosen mode stays in g_mode but is not applied (gpu_turbo_thermal_hold).
 bool g_thermal_hold MLR_GUARDED_BY(g_turbo_mtx) = false;
+// 10W duty controller: fraction (%) of each 500ms cycle with PWR_MAX submitted.
+int g_duty_pct MLR_GUARDED_BY(g_turbo_mtx) = 40;
+double g_power_ema MLR_GUARDED_BY(g_turbo_mtx) = 0;
+int64_t g_last_power_ns MLR_GUARDED_BY(g_turbo_mtx) = 0;
+bool g_power_logged MLR_GUARDED_BY(g_turbo_mtx) = false;
+
+double read_battery_watts() {
+    for (const char* dir : {"battery", "bms"}) {
+        char path[128]; long long cur=0, volt=0;
+        std::snprintf(path,sizeof path,"/sys/class/power_supply/%s/current_now",dir);
+        FILE* f=std::fopen(path,"r"); if(!f) continue;
+        bool ok=std::fscanf(f,"%lld",&cur)==1; std::fclose(f); if(!ok||cur==0) continue;
+        std::snprintf(path,sizeof path,"/sys/class/power_supply/%s/voltage_now",dir);
+        f=std::fopen(path,"r"); if(!f) continue;
+        ok=std::fscanf(f,"%lld",&volt)==1; std::fclose(f); if(!ok||volt<=0) continue;
+        double amps = std::llabs(cur) >= 30000 ? std::llabs(cur)/1e6 : std::llabs(cur)/1e3;
+        double volts = volt > 100 ? volt/1e6 : volt/1e3;
+        double w = amps*volts;
+        if (w>0.5 && w<40) return w;
+    }
+    return 0;
+}
 
 std::atomic<int64_t> g_last_present_ns{0};
 // Lock-free copies for the signal-safe restore: the descriptor (never closed once open) and whether KEEP AWAKE is on.
@@ -268,11 +294,34 @@ void refresher_main() {
     UniqueLock lock(g_turbo_mtx);
     uint64_t consecutive_failures = 0;
     while (!g_refresher_stop) {
-        if (g_mode != kGpuTurboMaxClock || g_thermal_hold) {
+        if ((g_mode != kGpuTurboMaxClock && g_mode != kGpuTurbo10W) || g_thermal_hold) {
             g_turbo_cv.wait(lock.std_lock());  // (a predicate lambda would hide the lock from the analysis)
             continue;
         }
-        if (steady_ns() - g_last_present_ns.load(std::memory_order_relaxed) < kPresentRecentNs) {
+        // 10W controller: sample battery ~2/s, adjust duty. Target 9.7-10.3W EMA.
+        if (g_mode == kGpuTurbo10W && steady_ns() - g_last_power_ns > 500'000'000LL) {
+            g_last_power_ns = steady_ns();
+            lock.unlock(); double w = read_battery_watts(); lock.lock();
+            if (w > 0) {
+                g_power_ema = g_power_ema == 0 ? w : g_power_ema*0.6 + w*0.4;
+                int old = g_duty_pct;
+                if (g_power_ema > 10.3) g_duty_pct = std::max(0, g_duty_pct - (g_power_ema > 12 ? 10 : 5));
+                else if (g_power_ema < 9.7) g_duty_pct = std::min(80, g_duty_pct + 3);
+                if (!g_power_logged || g_duty_pct != old) {
+                    g_power_logged = true;
+                    MLR_LOGI(kTag, "10W duty: battery %.2f W (EMA %.2f), duty %d%% -> %d%%", w, g_power_ema, old, g_duty_pct);
+                }
+            } else if (!g_power_logged) {
+                g_power_logged = true;
+                MLR_LOGW(kTag, "10W duty: battery watts unreadable, fixed duty %d%%", g_duty_pct);
+            }
+        }
+        bool duty_on = true;
+        if (g_mode == kGpuTurbo10W) {
+            int64_t phase_ms = (steady_ns()/1000000) % 500;
+            duty_on = phase_ms < g_duty_pct * 5;  // pct of 500ms
+        }
+        if (duty_on && steady_ns() - g_last_present_ns.load(std::memory_order_relaxed) < kPresentRecentNs) {
             const int fd = g_kgsl_fd;
             const unsigned ctx = g_ctx, bo = g_bo, prev_ts = g_last_ts;
             const uint64_t iova = g_bo_iova;
@@ -310,7 +359,7 @@ void refresher_main() {
                              strerror(err), err, (long long)kRefreshPeriod.count());
                 }
             }
-            if (g_mode != kGpuTurboMaxClock || g_thermal_hold) continue;
+            if ((g_mode != kGpuTurboMaxClock && g_mode != kGpuTurbo10W) || g_thermal_hold) continue;
         }
         // A notify (mode change, exit) ends the wait early; the loop head checks why.
         g_turbo_cv.wait_for(lock.std_lock(), kRefreshPeriod);
@@ -320,7 +369,7 @@ void refresher_main() {
 }  // namespace
 
 bool set_gpu_turbo(int mode) {
-    if (mode < kGpuTurboOff || mode > kGpuTurboKeepAwake) {
+    if (mode < kGpuTurboOff || mode > kGpuTurbo10W) {
         MLR_LOGW(kTag, "GPU turbo: unknown mode %d, treated as off", mode);
         mode = kGpuTurboOff;
     }
@@ -345,7 +394,7 @@ bool set_gpu_turbo(int mode) {
         }
     }
     // MAX CLOCK on / off.
-    if (mode == kGpuTurboMaxClock && old != kGpuTurboMaxClock) {
+    if ((mode == kGpuTurboMaxClock || mode == kGpuTurbo10W) && old != kGpuTurboMaxClock && old != kGpuTurbo10W) {
         if (!create_context_locked()) return refused();
         if (const int err = set_constraint_locked(true); err != 0) {
             MLR_LOGE(kTag, "MAX CLOCK: IOCTL_KGSL_SETPROPERTY(PWR_CONSTRAINT PWRLEVEL/MAX, context %u) failed: %s "
@@ -363,7 +412,7 @@ bool set_gpu_turbo(int mode) {
             g_refresher_started = true;
             g_refresher = std::thread(refresher_main);
         }
-    } else if (mode != kGpuTurboMaxClock && old == kGpuTurboMaxClock) {
+    } else if (mode != kGpuTurboMaxClock && mode != kGpuTurbo10W && (old == kGpuTurboMaxClock || old == kGpuTurbo10W)) {
         if (const int err = set_constraint_locked(false); err != 0) {
             // Not fatal: without submissions the constraint expires within ~80 ms anyway.
             MLR_LOGW(kTag, "MAX CLOCK: clearing the constraint failed: %s (errno %d); it expires by itself",
@@ -374,7 +423,7 @@ bool set_gpu_turbo(int mode) {
     g_turbo_cv.notify_all();
     if (g_thermal_hold && mode != kGpuTurboOff) {
         // Chosen while the thermal guard holds the game to 30 fps: kept, applied when the guard lets go.
-        if (mode == kGpuTurboMaxClock) {
+        if (mode == kGpuTurboMaxClock || mode == kGpuTurbo10W) {
             set_constraint_locked(false);
         } else if (set_pwrctrl(g_kgsl_fd, 1u) == 0) {
             g_keep_awake_on.store(false, std::memory_order_release);
@@ -383,7 +432,10 @@ bool set_gpu_turbo(int mode) {
                  mode_name(mode));
         return true;
     }
-    if (mode == kGpuTurboMaxClock) {
+    if (mode == kGpuTurbo10W) {
+        g_duty_pct = 40; g_power_ema = 0; g_power_logged = false;
+        MLR_LOGI(kTag, "GPU turbo: 10W duty (PWR_MAX %d%% of 500ms cycle, closed-loop battery watts, no frame cap)", g_duty_pct);
+    } else if (mode == kGpuTurboMaxClock) {
         MLR_LOGI(kTag, "GPU turbo: max clock (KGSL power constraint PWR_MAX on context %u, refreshed every %lld ms "
                  "while frames are shown; capped by thermal / battery limits)", g_ctx, (long long)kRefreshPeriod.count());
     } else if (mode == kGpuTurboKeepAwake) {
@@ -404,7 +456,7 @@ void gpu_turbo_thermal_hold(bool hold) {
     g_turbo_cv.notify_all();
     if (g_kgsl_fd < 0 || g_mode == kGpuTurboOff) return;  // no turbo chosen: nothing to suspend
     int err = 0;
-    if (g_mode == kGpuTurboMaxClock) {
+    if (g_mode == kGpuTurboMaxClock || g_mode == kGpuTurbo10W) {
         // Hold: the refresher stops submitting and the constraint goes now. Release: the constraint is set again and
         // the refresher's next submission (within 40 ms while frames are shown) applies it.
         err = set_constraint_locked(!hold);
@@ -447,7 +499,7 @@ void restore_gpu_power() {
     {
         std::lock_guard lock(g_turbo_mtx);
         if (g_kgsl_fd < 0) return;
-        if (g_mode == kGpuTurboMaxClock) {
+        if (g_mode == kGpuTurboMaxClock || g_mode == kGpuTurbo10W) {
             set_constraint_locked(false);
             MLR_LOGI(kTag, "GPU turbo max clock off at exit (%llu constraint submissions, %llu failed, %llu skipped)",
                      (unsigned long long)g_submits, (unsigned long long)g_submit_failures,

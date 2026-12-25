@@ -21,6 +21,9 @@ namespace machlator::gfx::vk {
 constexpr int kGpuTurboOff = 0;
 constexpr int kGpuTurboMaxClock = 1;
 constexpr int kGpuTurboKeepAwake = 2;
+// Duty-cycled PWR_MAX: max clock only a fraction of each 500 ms cycle, fraction closed-loop adjusted
+// from battery watts to hold ~10 W total. No frame cap; governor clock in off phase.
+constexpr int kGpuTurbo10W = 3;
 bool set_gpu_turbo(int mode);
 
 // At the start of a run, before set_gpu_turbo: puts KGSL_PROP_PWRCTRL back to 1 (normal power management) unless

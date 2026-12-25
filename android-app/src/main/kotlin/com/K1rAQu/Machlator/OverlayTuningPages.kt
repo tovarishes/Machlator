@@ -398,7 +398,7 @@ internal object PerformancePage {
                 h.toast(str(R.string.the_kernel_refused_the_gpu_turbo))
                 // What is in effect after a refusal (gpu_turbo.cpp): a refused "awake" leaves the previous mode, a
                 // refused "max clock" leaves the GPU without a request.
-                if (i == LiveSettings.TURBO_MAX_CLOCK) {
+                if (i == LiveSettings.TURBO_MAX_CLOCK || i == LiveSettings.TURBO_10W) {
                     live.gpuTurbo = LiveSettings.TURBO_OFF
                     h.save()
                 }
