@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.K1rAQu.Machlator"
+        applicationId = "com.tovarishes.MachlatorVanilla"
         minSdk = 31
         targetSdk = 35
         versionCode = 504

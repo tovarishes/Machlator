@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.K1rAQu.Machlator"
+    package="com.tovarishes.MachlatorVanilla"
     android:versionCode="504"
     android:versionName="0.6.3">
 
@@ -34,8 +34,8 @@
     <!-- usesCleartextTraffic: a game's own http:// requests (libcurl, NSURLConnection) work as on a Mac. The launcher's are
          all https. -->
     <application
-        android:name=".MachlatorApp"
-        android:label="Machlator"
+        android:name="com.K1rAQu.Machlator.MachlatorApp"
+        android:label="Machlator Vanilla"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
@@ -58,7 +58,7 @@
         <!-- The library of games: the app's first screen. This one and the game's page lay themselves out again when the phone is
              turned or a gamepad is connected (configChanges, Turning.kt): made anew by Android they lost every open window. -->
         <activity
-            android:name=".LibraryActivity"
+            android:name="com.K1rAQu.Machlator.LibraryActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen">
             <intent-filter>
@@ -73,7 +73,7 @@
              known only in onCreate (LauncherTheme.rotate); with nothing named here a phone whose auto-rotate is off turned
              the screen upright first and back on its side a moment later (0.5.52 to 0.5.56). -->
         <activity
-            android:name=".MainActivity"
+            android:name="com.K1rAQu.Machlator.MainActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="behind"
@@ -82,7 +82,7 @@
 
         <!-- The editor of a game's on-screen layout, without the game: always on its side, as the layout is used. -->
         <activity
-            android:name=".LayoutEditActivity"
+            android:name="com.K1rAQu.Machlator.LayoutEditActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
@@ -97,7 +97,7 @@
              turns on its side when the game has a frame; a fixed "sensorLandscape" turned it at the very start, in the
              middle of the heaviest work. -->
         <activity
-            android:name=".GameActivity"
+            android:name="com.K1rAQu.Machlator.GameActivity"
             android:exported="false"
             android:process=":game"
             android:launchMode="singleTop"
@@ -106,39 +106,39 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection|colorMode" />
 
         <service
-            android:name=".GameKeepAliveService"
+            android:name="com.K1rAQu.Machlator.GameKeepAliveService"
             android:exported="false"
             android:process=":game"
             android:foregroundServiceType="mediaPlayback" />
 
         <service
-            android:name=".DownloadService"
+            android:name="com.K1rAQu.Machlator.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <receiver
-            android:name=".AppUpdateReceiver"
+            android:name="com.K1rAQu.Machlator.AppUpdateReceiver"
             android:exported="false" />
 
         <!-- Steam host: Valve's Android Steam client (downloaded by the player) signed in with the launcher's session. -->
         <service
-            android:name=".SteamHostService"
+            android:name="com.K1rAQu.Machlator.SteamHostService"
             android:exported="false"
             android:process=":steam" />
 
         <!-- authorities = "<package>.logs" (LogFileProvider.authority): tools/build_apk.py rewrites it for the variant
              built under another package name. -->
         <provider
-            android:name=".LogFileProvider"
-            android:authorities="com.K1rAQu.Machlator.logs"
+            android:name="com.K1rAQu.Machlator.LogFileProvider"
+            android:authorities="com.tovarishes.MachlatorVanilla.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
 
         <!-- The games' saves in the system's Files app (SavesDocumentsProvider). authorities = "<package>.saves",
              rewritten by tools/build_apk.py like the one above. -->
         <provider
-            android:name=".SavesDocumentsProvider"
-            android:authorities="com.K1rAQu.Machlator.saves"
+            android:name="com.K1rAQu.Machlator.SavesDocumentsProvider"
+            android:authorities="com.tovarishes.MachlatorVanilla.saves"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
