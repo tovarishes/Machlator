@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tovarishes.MachlatorVanilla"
+        applicationId = "com.tovarishes.MachlatorPerf"
         minSdk = 31
         targetSdk = 35
-        versionCode = 504
-        versionName = "0.6.3"
+        versionCode = 512
+        versionName = "0.6.11"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.tovarishes.MachlatorVanilla"
-    android:versionCode="504"
-    android:versionName="0.6.3">
+    package="com.tovarishes.MachlatorPerf"
+    android:versionCode="512"
+    android:versionName="0.6.11">
 
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -130,7 +130,7 @@
              built under another package name. -->
         <provider
             android:name="com.K1rAQu.Machlator.LogFileProvider"
-            android:authorities="com.tovarishes.MachlatorVanilla.logs"
+            android:authorities="com.tovarishes.MachlatorPerf.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
 
@@ -138,7 +138,7 @@
              rewritten by tools/build_apk.py like the one above. -->
         <provider
             android:name="com.K1rAQu.Machlator.SavesDocumentsProvider"
-            android:authorities="com.tovarishes.MachlatorVanilla.saves"
+            android:authorities="com.tovarishes.MachlatorPerf.saves"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
