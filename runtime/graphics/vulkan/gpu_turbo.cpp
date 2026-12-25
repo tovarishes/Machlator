@@ -159,7 +159,10 @@ bool g_last_ts_valid MLR_GUARDED_BY(g_turbo_mtx) = false;
 // The thermal guard holds the game to 30 fps: the chosen mode stays in g_mode but is not applied (gpu_turbo_thermal_hold).
 bool g_thermal_hold MLR_GUARDED_BY(g_turbo_mtx) = false;
 // 10W duty controller: fraction (%) of each 500ms cycle with PWR_MAX submitted.
-int g_duty_pct MLR_GUARDED_BY(g_turbo_mtx) = 40;
+int g_duty_pct MLR_GUARDED_BY(g_turbo_mtx) = 30;
+constexpr int kDutyMaxPct = 45;
+int g_sustained_load_samples MLR_GUARDED_BY(g_turbo_mtx) = 0;
+uint64_t g_last_present_count MLR_GUARDED_BY(g_turbo_mtx) = 0;
 double g_power_ema MLR_GUARDED_BY(g_turbo_mtx) = 0;
 int64_t g_last_power_ns MLR_GUARDED_BY(g_turbo_mtx) = 0;
 bool g_power_logged MLR_GUARDED_BY(g_turbo_mtx) = false;
@@ -182,6 +185,7 @@ double read_battery_watts() {
 }
 
 std::atomic<int64_t> g_last_present_ns{0};
+std::atomic<uint64_t> g_present_count{0};
 // Lock-free copies for the signal-safe restore: the descriptor (never closed once open) and whether KEEP AWAKE is on.
 std::atomic<int> g_restore_fd{-1};
 std::atomic<bool> g_keep_awake_on{false};
@@ -301,15 +305,26 @@ void refresher_main() {
         // 10W controller: sample battery ~2/s, adjust duty. Target 9.7-10.3W EMA.
         if (g_mode == kGpuTurbo10W && steady_ns() - g_last_power_ns > 500'000'000LL) {
             g_last_power_ns = steady_ns();
-            lock.unlock(); double w = read_battery_watts(); lock.lock();
-            if (w > 0) {
-                g_power_ema = g_power_ema == 0 ? w : g_power_ema*0.6 + w*0.4;
+            lock.unlock(); double raw_w = read_battery_watts(); lock.lock();
+            if (raw_w > 0) {
+                // Calibrated: sysfs sensor under-reads/lags vs ONYX (Run7 sensor ~10.5W, ONYX 14.07W).
+                double w = raw_w * 1.35;
+                g_power_ema = g_power_ema == 0 ? w : g_power_ema*0.4 + w*0.6;
+                uint64_t pc = g_present_count.load(std::memory_order_relaxed);
+                double fps = (pc - g_last_present_count) * 2.0;  // per 500ms sample
+                g_last_present_count = pc;
+                bool sustained = fps >= 25 && g_power_ema > 7;
+                g_sustained_load_samples = sustained ? g_sustained_load_samples + 1 : 0;
                 int old = g_duty_pct;
-                if (g_power_ema > 10.3) g_duty_pct = std::max(0, g_duty_pct - (g_power_ema > 12 ? 10 : 5));
-                else if (g_power_ema < 9.7) g_duty_pct = std::min(80, g_duty_pct + 3);
+                if (g_power_ema > 12) g_duty_pct = std::max(0, g_duty_pct - 15);
+                else if (g_power_ema > 10.3) g_duty_pct = std::max(0, g_duty_pct - 10);
+                else if (g_power_ema > 10.0) g_duty_pct = std::max(0, g_duty_pct - 5);
+                else if (g_power_ema < 9.2 && g_sustained_load_samples >= 4)
+                    g_duty_pct = std::min(kDutyMaxPct, g_duty_pct + 2);
+                g_duty_pct = std::min(kDutyMaxPct, g_duty_pct);
                 if (!g_power_logged || g_duty_pct != old) {
                     g_power_logged = true;
-                    MLR_LOGI(kTag, "10W duty: battery %.2f W (EMA %.2f), duty %d%% -> %d%%", w, g_power_ema, old, g_duty_pct);
+                    MLR_LOGI(kTag, "10W duty: battery %.2f W raw (cal %.2f, EMA %.2f), fps %.0f, duty %d%% -> %d%%", raw_w, w, g_power_ema, fps, old, g_duty_pct);
                 }
             } else if (!g_power_logged) {
                 g_power_logged = true;
@@ -433,7 +448,7 @@ bool set_gpu_turbo(int mode) {
         return true;
     }
     if (mode == kGpuTurbo10W) {
-        g_duty_pct = 40; g_power_ema = 0; g_power_logged = false;
+        g_duty_pct = 30; g_power_ema = 0; g_power_logged = false; g_sustained_load_samples = 0; g_last_present_count = g_present_count.load(std::memory_order_relaxed);
         MLR_LOGI(kTag, "GPU turbo: 10W duty (PWR_MAX %d%% of 500ms cycle, closed-loop battery watts, no frame cap)", g_duty_pct);
     } else if (mode == kGpuTurboMaxClock) {
         MLR_LOGI(kTag, "GPU turbo: max clock (KGSL power constraint PWR_MAX on context %u, refreshed every %lld ms "
@@ -492,6 +507,7 @@ void reset_stale_gpu_power() {
 
 void gpu_turbo_note_present() {
     g_last_present_ns.store(steady_ns(), std::memory_order_relaxed);
+    g_present_count.fetch_add(1, std::memory_order_relaxed);
 }
 
 void restore_gpu_power() {
